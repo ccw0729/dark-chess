@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暗棋 Dark Chess</title>
+<meta name="claude:search" content="A playable Chinese dark chess (暗棋, banqi) game on a 4x8 board with face-down pieces. Flip, move and capture, play against the computer or a friend, see a list of captured pieces for each side, and undo or redo moves without limit. Wooden board look, also known as 翻棋 or Banqi.">
+<style>
+:root{--bg:#f4ecdc;--ink:#2b2118;--wood:#d9b277;--wood2:#c79a5a;--line:#8a5a2b;--red:#c0271d;--blk:#1d1d1d;--card:#fffaf0;--accent:#8a3b12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:820px;margin:0 auto;padding:14px 12px 40px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px}
+h1{font-size:26px;margin:0;letter-spacing:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;align-items:center}
+button,select{font:inherit;font-size:15px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){background:#f3e2c0}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.primary:hover:not(:disabled){background:#a54a1c}
+#status{font-size:18px;font-weight:600;min-height:30px;margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+#status .sub{font-size:14px;font-weight:400;opacity:.7}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-1px;margin-right:4px;border:1px solid #0003}
+</style>
+<header>
+  <h1>暗棋</h1>
+  <div class="ctl">
+    <select id="mode" aria-label="模式"><option value="cpu">對電腦</option><option value="two">雙人同機</option></select>
+    <button id="undo">悔棋</button>
+    <button id="redo">重做</button>
+    <button id="new" class="primary">新局</button>
+  </div>
+</header>
+<div id="status"></div>
+
+<style>
+.boardbox{container-type:inline-size;width:100%}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:2/1;background:var(--wood);border:6px solid #7a4a1e;border-radius:10px;box-shadow:0 4px 14px #0003;position:relative}
+.cell{position:relative;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.cell:nth-child(odd){background:#0000000a}
+.cell.last{background:#ffe27a88}
+.cell.sel{background:#7bd88a99}
+.cell.tgt::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:#2e9e4666;border:2px solid #2e9e46}
+.cell.tgt.cap::after{width:88%;height:88%;background:transparent;border:3px solid #e0301e;box-shadow:0 0 8px #e0301e88}
+.piece{width:84%;height:84%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:5.4cqw;line-height:1;background:radial-gradient(circle at 35% 30%,#fffdf5,#ecd9ae 70%,#d6bd86);border:.5cqw solid;box-shadow:0 2px 3px #0005, inset 0 0 0 .4cqw #fff9;transition:transform .15s}
+.piece.r{color:var(--red);border-color:var(--red)}
+.piece.b{color:var(--blk);border-color:var(--blk)}
+.piece.down{background:radial-gradient(circle at 35% 30%,#8a5a2b,#5a3512 75%);border-color:#3a210a;color:#e8c98a;font-size:4cqw;box-shadow:0 2px 3px #0006, inset 0 0 0 .4cqw #e8c98a55}
+.cell:hover .piece{transform:scale(1.05)}
+</style>
+<div class="boardbox"><div class="board" id="board"></div></div>
+
+<style>
+.dead{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+@media (max-width:520px){.dead{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid #d9c9a6;border-radius:10px;padding:10px 12px;min-height:90px}
+.panel h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.panel h2 small{font-weight:400;opacity:.65}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;background:#efe3c3;border:2px solid;opacity:.9}
+.chip.r{color:var(--red);border-color:var(--red)}
+.chip.b{color:var(--blk);border-color:var(--blk)}
+.none{opacity:.5;font-size:14px}
+details{margin-top:16px;background:var(--card);border:1px solid #d9c9a6;border-radius:10px;padding:8px 14px;font-size:14.5px}
+summary{cursor:pointer;font-weight:600}
+details ul{margin:8px 0 4px;padding-left:20px}
+</style>
+<div class="dead">
+  <div class="panel" id="deadR"></div>
+  <div class="panel" id="deadB"></div>
+</div>
+<details>
+  <summary>規則說明</summary>
+  <ul>
+    <li>32 顆棋蓋著擺在 4×8 的格子上。輪到你時，可以「翻開一顆棋」，或「移動自己的一顆棋」。</li>
+    <li>第一個翻棋的人，翻到的顏色就是他的顏色。</li>
+    <li>每次走一格（上下左右），可以走進空格，或吃掉對方已翻開、且不比自己大的棋。</li>
+    <li>大小：帥(將) &gt; 仕(士) &gt; 相(象) &gt; 俥(車) &gt; 傌(馬) &gt; 炮(包) &gt; 兵(卒)。同級可以互吃。</li>
+    <li>兵(卒)可以吃帥(將)，但帥(將)不能吃兵(卒)。</li>
+    <li>炮(包)不能像一般棋子直接吃相鄰的棋；要在同一條直線上隔著「剛好一顆」棋（不論明暗、敵我），才能跳過去吃對面已翻開的任何敵棋。</li>
+    <li>吃光對方的棋，或讓對方沒有任何合法動作，就獲勝。連續 50 步沒有翻棋或吃子則和棋。</li>
+    <li>悔棋沒有次數限制；「對電腦」模式悔棋會退回到你的上一步。快捷鍵：U 悔棋、R 重做。</li>
+  </ul>
+</details>
+</div>
+
+<script>
+const NAMES=[["帥","仕","相","俥","傌","炮","兵"],["將","士","象","車","馬","包","卒"]];
+const SIDE=["紅","黑"], COUNT=[1,2,2,2,2,2,5], VAL=[10,6,5,4,3,4,2];
+const ROWS=4, COLS=8, DRAW_LIMIT=50;
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+function newState(){
+  const cells=[];
+  for(let s=0;s<2;s++)for(let t=0;t<7;t++)for(let k=0;k<COUNT[t];k++)cells.push([s,t,0]);
+  for(let i=cells.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cells[i],cells[j]]=[cells[j],cells[i]]}
+  return {cells,player:0,color:[null,null],dead:[],noCap:0,last:null,winner:null,n:0};
+}
+function canCap(a,t){ // a, t = piece types; cannon handled separately
+  if(a===5)return false;
+  if(a===0&&t===6)return false;
+  if(a===6&&t===0)return true;
+  return a<=t;
+}
+function neighbors(i){
+  const r=Math.floor(i/COLS),c=i%COLS,o=[];
+  if(r>0)o.push(i-COLS);if(r<ROWS-1)o.push(i+COLS);if(c>0)o.push(i-1);if(c<COLS-1)o.push(i+1);
+  return o;
+}
+function moveActions(cells,side){
+  const acts=[];
+  for(let i=0;i<cells.length;i++){
+    const p=cells[i];
+    if(!p||!p[2]||p[0]!==side)continue;
+    for(const j of neighbors(i)){
+      const q=cells[j];
+      if(!q)acts.push({k:"m",from:i,to:j});
+      else if(q[2]&&q[0]!==side&&canCap(p[1],q[1]))acts.push({k:"m",from:i,to:j});
+    }
+    if(p[1]===5){
+      const r=Math.floor(i/COLS),c=i%COLS;
+      for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        let rr=r+dr,cc=c+dc,screen=false;
+        while(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS){
+          const j=rr*COLS+cc,q=cells[j];
+          if(q){
+            if(!screen)screen=true;
+            else{ if(q[2]&&q[0]!==side)acts.push({k:"m",from:i,to:j}); break; }
+          }
+          rr+=dr;cc+=dc;
+        }
+      }
+    }
+  }
+  return acts;
+}
+function actions(s){
+  const side=s.color[s.player],acts=[];
+  s.cells.forEach((p,i)=>{if(p&&!p[2])acts.push({k:"f",i})});
+  if(side!==null)acts.push(...moveActions(s.cells,side));
+  return acts;
+}
+function apply(s,a){
+  const n=clone(s),p=n.player;
+  if(a.k==="f"){
+    const piece=n.cells[a.i];piece[2]=1;
+    if(n.color[p]===null){n.color[p]=piece[0];n.color[1-p]=1-piece[0]}
+    n.noCap=0;n.last=[a.i,a.i];
+  }else{
+    const tgt=n.cells[a.to];
+    if(tgt){n.dead.push([tgt[0],tgt[1]]);n.noCap=0}else n.noCap++;
+    n.cells[a.to]=n.cells[a.from];n.cells[a.from]=null;n.last=[a.from,a.to];
+  }
+  n.n++;n.player=1-p;
+  const side=n.color[n.player];
+  if(side!==null&&!n.cells.some(c=>c&&c[0]===side))n.winner=p;
+  else if(actions(n).length===0)n.winner=p;
+  else if(n.noCap>=DRAW_LIMIT)n.winner="draw";
+  return n;
+}
+function bestCap(cells,side){
+  let b=0;
+  for(const a of moveActions(cells,side)){const t=cells[a.to];if(t)b=Math.max(b,VAL[t[1]])}
+  return b;
+}
+function pickAI(s){
+  const me=s.player,mySide=s.color[me],enemy=1-mySide;
+  const acts=actions(s),base=bestCap(s.cells,enemy);
+  let best=null,bs=-1e9;
+  for(const a of acts){
+    let sc;
+    if(a.k==="f")sc=1-base*0.9+Math.random()*0.6;
+    else{
+      const cells=s.cells.slice(),tgt=cells[a.to];
+      cells[a.to]=cells[a.from];cells[a.from]=null;
+      const gain=tgt?VAL[tgt[1]]:0,after=bestCap(cells,enemy);
+      sc=gain-after*0.9-(tgt?0:0.3)+Math.random()*0.6;
+      if(!tgt){ // chase bonus
+        const att=cells[a.to];let d=99;
+        s.cells.forEach((q,j)=>{if(q&&q[2]&&q[0]===enemy&&(att[1]===5||canCap(att[1],q[1]))){
+          d=Math.min(d,Math.abs(Math.floor(j/COLS)-Math.floor(a.to/COLS))+Math.abs(j%COLS-a.to%COLS))}});
+        if(d<99)sc+=Math.max(0,0.5-d*0.06);
+      }
+    }
+    if(sc>bs){bs=sc;best=a}
+  }
+  return best;
+}
+
+/* ---------- UI / game control ---------- */
+let S,hist=[],redo=[],mode="cpu",sel=null,timer=null;
+
+function pname(p){
+  if(mode==="cpu")return p===0?"你":"電腦";
+  return p===0?"玩家一":"玩家二";
+}
+function targetsOf(i){
+  if(i==null)return[];
+  return actions(S).filter(a=>a.k==="m"&&a.from===i).map(a=>a.to);
+}
+function save(){}
+function act(a){
+  hist.push(clone(S));redo=[];
+  S=apply(S,a);sel=null;
+  render();maybeAI();
+}
+function maybeAI(){
+  clearTimeout(timer);
+  if(mode==="cpu"&&S.player===1&&S.winner===null){
+    timer=setTimeout(()=>{
+      if(!(mode==="cpu"&&S.player===1&&S.winner===null))return;
+      act(pickAI(S));
+    },650);
+  }
+}
+function undo(){
+  if(!hist.length)return;
+  clearTimeout(timer);
+  redo.push(S);S=hist.pop();
+  if(mode==="cpu"&&S.player===1&&hist.length){redo.push(S);S=hist.pop()}
+  sel=null;render();maybeAI();
+}
+function redoMove(){
+  if(!redo.length)return;
+  clearTimeout(timer);
+  hist.push(S);S=redo.pop();
+  if(mode==="cpu"&&S.player===1&&redo.length){hist.push(S);S=redo.pop()}
+  sel=null;render();maybeAI();
+}
+function newGame(){
+  clearTimeout(timer);
+  S=newState();hist=[];redo=[];sel=null;render();
+}
+function onCell(i){
+  if(S.winner!==null)return;
+  if(mode==="cpu"&&S.player===1)return;
+  const p=S.cells[i],side=S.color[S.player];
+  if(sel!==null&&targetsOf(sel).includes(i)){act({k:"m",from:sel,to:i});return}
+  if(p&&!p[2]){act({k:"f",i});return}
+  if(p&&p[2]&&side!==null&&p[0]===side){sel=(sel===i)?null:i}
+  else sel=null;
+  render();
+}
+
+function chip(d){return `<span class="chip ${d[0]?"b":"r"}">${NAMES[d[0]][d[1]]}</span>`}
+function render(){
+  const board=document.getElementById("board");
+  const tg=new Set(targetsOf(sel));
+  let h="";
+  S.cells.forEach((p,i)=>{
+    const cls=["cell"];
+    if(S.last&&(i===S.last[0]||i===S.last[1]))cls.push("last");
+    if(i===sel)cls.push("sel");
+    if(tg.has(i)){cls.push("tgt");if(p)cls.push("cap")}
+    let inner="";
+    if(p){
+      inner=p[2]?`<div class="piece ${p[0]?"b":"r"}">${NAMES[p[0]][p[1]]}</div>`:`<div class="piece down">暗</div>`;
+    }
+    h+=`<div class="${cls.join(" ")}" data-i="${i}">${inner}</div>`;
+  });
+  board.innerHTML=h;
+
+  // status
+  const st=document.getElementById("status");
+  const down=S.cells.filter(p=>p&&!p[2]).length;
+  const dot=(p)=>S.color[p]===null?"":`<span class="dot" style="background:${S.color[p]?"#1d1d1d":"#c0271d"}"></span>`;
+  const label=(p)=>`${dot(p)}${pname(p)}${S.color[p]===null?"":"（"+SIDE[S.color[p]]+"）"}`;
+  let main;
+  if(S.winner==="draw")main="和棋";
+  else if(S.winner!==null)main=`🎉 ${label(S.winner)} 獲勝`;
+  else if(mode==="cpu"&&S.player===1)main=`電腦思考中…`;
+  else main=`輪到：${label(S.player)}${S.color[S.player]===null?" <span class='sub'>翻棋決定顏色</span>":""}`;
+  st.innerHTML=`<span>${main}</span><span class="sub">暗子 ${down} 顆　｜　第 ${S.n} 手</span>`;
+
+  // dead panels
+  for(const side of [0,1]){
+    const list=S.dead.filter(d=>d[0]===side).sort((a,b)=>a[1]-b[1]);
+    const owner=S.color[0]===side?pname(0):S.color[1]===side?pname(1):"";
+    document.getElementById(side?"deadB":"deadR").innerHTML=
+      `<h2><span>${SIDE[side]}方陣亡${owner?"（"+owner+"）":""}</span><small>${list.length} / 16</small></h2>`+
+      `<div class="chips">${list.length?list.map(chip).join(""):'<span class="none">尚無</span>'}</div>`;
+  }
+  const u=document.getElementById("undo"),r=document.getElementById("redo");
+  u.disabled=!hist.length;r.disabled=!redo.length;
+  u.textContent=`悔棋 (${hist.length})`;
+}
+
+function init(d){
+  mode=(d&&d.mode)||"cpu";
+  if(d&&d.S){S=d.S;hist=d.hist||[];redo=d.redo||[]}else{S=newState();hist=[];redo=[]}
+  document.getElementById("mode").value=mode;
+  document.getElementById("board").addEventListener("click",e=>{
+    const c=e.target.closest(".cell");if(c)onCell(+c.dataset.i);
+  });
+  document.getElementById("undo").onclick=undo;
+  document.getElementById("redo").onclick=redoMove;
+  document.getElementById("new").onclick=newGame;
+  document.getElementById("mode").onchange=e=>{mode=e.target.value;newGame()};
+  addEventListener("keydown",e=>{
+    if(e.target.tagName==="SELECT")return;
+    const k=e.key.toLowerCase();
+    if(k==="u"||((e.ctrlKey||e.metaKey)&&k==="z"&&!e.shiftKey)){e.preventDefault();undo()}
+    else if(k==="r"||((e.ctrlKey||e.metaKey)&&(k==="y"||(k==="z"&&e.shiftKey)))){e.preventDefault();redoMove()}
+  });
+  window.claude?.hot?.snapshot(()=>({S,hist,redo,mode}));
+  render();maybeAI();
+}
+if(typeof document!=="undefined"&&document.getElementById("board")){
+  window.claude?.hot?.ready?window.claude.hot.ready(init):init(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
